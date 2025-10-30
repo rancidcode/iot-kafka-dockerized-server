@@ -1,0 +1,63 @@
+version: '3'
+
+services:
+  spring-boot-app:
+    build: .
+    ports:
+      - "8080:8080"
+    container_name: sensor-app
+    environment:
+      SPRING_APPLICATION_JSON: '{
+              "spring.datasource.url"  : "${DB_CONTAINER_URL}",
+              "spring.datasource.username" : "${DB_USERNAME}",
+              "spring.datasource.password" : "${DB_PASS}",
+              "spring.jpa.properties.hibernate.dialect" : "org.hibernate.dialect.MySQLDialect",
+              "spring.kafka.producer.bootstrap-servers" : "kafka-sensor:29092",
+              "spring.kafka.consumer.bootstrap-servers" : "kafka-sensor:29092"
+            }'
+    depends_on:
+      - db
+      - kafka
+    
+  zookeeper:
+    image: confluentinc/cp-zookeeper:latest
+    container_name: zookeeper-sensor
+    environment:
+      ZOOKEEPER_CLIENT_PORT: 2181
+      ZOOKEEPER_TICK_TIME: 2000
+    ports:
+      - "2181:2181"
+
+  kafka:
+    image: confluentinc/cp-kafka:7.9.3
+    container_name: kafka-sensor
+    ports:
+      - "9092:9092"
+      - "29092:29092"
+    depends_on:
+      - zookeeper
+    environment:
+      KAFKA_BROKER_ID: 1
+      KAFKA_LISTENERS: PLAINTEXT_INTERNAL://:29092,PLAINTEXT://:9092
+      KAFKA_ADVERTISED_LISTENERS: PLAINTEXT_INTERNAL://kafka-sensor:29092,PLAINTEXT://localhost:9092
+      KAFKA_LISTENER_SECURITY_PROTOCOL_MAP: PLAINTEXT:PLAINTEXT,PLAINTEXT_INTERNAL:PLAINTEXT
+      KAFKA_INTER_BROKER_LISTENER_NAME: PLAINTEXT_INTERNAL
+      KAFKA_ZOOKEEPER_CONNECT: zookeeper:2181
+      KAFKA_OFFSETS_TOPIC_REPLICATION_FACTOR: 1
+      KAFKA_AUTO_CREATE_TOPICS_ENABLE: "true"
+
+  db:
+    image: mysql:9.5
+    container_name: mysql
+    ports:
+      - "3306:3306"
+    environment:
+      MYSQL_ROOT_PASSWORD: ${DB_ROOT_PASS}
+      MYSQL_DATABASE: ${DB_NAME}
+      MYSQL_USER: ${DB_USERNAME}
+      MYSQL_PASSWORD: ${DB_PASS}
+    volumes:
+      - mysql_data:/var/lib/mysql
+
+volumes:
+  mysql_data:
